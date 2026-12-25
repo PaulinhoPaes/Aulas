@@ -70,6 +70,8 @@
   .top-grid.yt { grid-template-columns:240px minmax(0,1fr); align-items:center; }
   @media(max-width:700px) { .top-grid.yt { grid-template-columns:38% minmax(0,1fr); gap:6px; } .top-grid.yt > section { padding:4px; } }
   #calibrar { background:#e07b00; color:#fff; font-weight:bold; }
+  #braco { width:auto; max-width:100%; height:520px; margin:auto; }
+  @media(max-width:700px) { #braco { height:420px; } }
 </style>
 </head>
 <body>
@@ -252,26 +254,21 @@
 
   let visiveis = CASAS;
   function desenhar(notas = []) {
+    // braço na vertical: pestana em cima, corda grave à esquerda
     let s = '';
-    const altura = 165;
-    for (let stringNo = 1; stringNo <= cordas; stringNo++) {
-      const y = Y(stringNo);
-      s += `<line x1="48" x2="${48 + visiveis * 40}" y1="${y}" y2="${y}" stroke="#66717c" stroke-width="${stringNo===1 || stringNo===cordas ? 2.4 : 1.5}"/>`;
-    }
-    for (let fret = 0; fret <= visiveis; fret++) {
-      const x = 48 + fret * 40;
-      s += `<line x1="${x}" x2="${x}" y1="20" y2="${altura}" stroke="${fret===0?'#333':'#c3c9cf'}" stroke-width="${fret===0?5:1.2}"/>`;
-    }
-    for (const fret of [3,5,7,9,12,15,17,19,21,24].filter(f => f <= visiveis)) {
-      s += `<circle cx="${X(fret)}" cy="92" r="3.5" fill="#b9a77f"/>`;
-    }
+    const CX = corda => 46 + (corda - 1) * 34;
+    const CY = casa => casa === 0 ? 20 : 40 + (casa - .5) * 34;
+    const fim = 40 + visiveis * 34;
+    for (let c = 1; c <= cordas; c++) s += `<line x1="${CX(c)}" x2="${CX(c)}" y1="40" y2="${fim}" stroke="#66717c" stroke-width="${c===1 ? 2.4 : 1.5}"/>`;
+    for (let f = 0; f <= visiveis; f++) s += `<line x1="${CX(1)}" x2="${CX(cordas)}" y1="${40+f*34}" y2="${40+f*34}" stroke="${f===0?'#333':'#c3c9cf'}" stroke-width="${f===0?6:1.2}"/>`;
+    for (const f of [3,5,7,9,12,15,17,19,21,24].filter(f => f <= visiveis)) s += `<text x="16" y="${CY(f)+5}" text-anchor="middle" font-size="14" fill="#8a7a55">${f}</text>`;
     const validas = notas.filter(n => Number.isInteger(Number(n.string)) && Number(n.string)>=1 && Number(n.string)<=cordas && Number.isFinite(Number(n.fret)) && Number(n.fret)>=0 && Number(n.fret)<=CASAS);
     for (const n of validas) {
-      const x = X(Number(n.fret)), y = Y(Number(n.string));
-      s += `<circle class="nota-atual" cx="${x}" cy="${y}" r="18" stroke="#a94400" stroke-width="2" stroke-dasharray="${n.sugerida ? '4 3' : 'none'}"/>`;
-      s += `<text x="${x}" y="${y+7}" text-anchor="middle" font-size="19" font-weight="bold" fill="#3e3527">${nomeNota(n)}</text>`;
+      const x = CX(Number(n.string)), y = CY(Number(n.fret));
+      s += `<circle class="nota-atual" cx="${x}" cy="${y}" r="16" stroke="#a94400" stroke-width="2" stroke-dasharray="${n.sugerida ? '4 3' : 'none'}"/>`;
+      s += `<text x="${x}" y="${y+6}" text-anchor="middle" font-size="16" font-weight="bold" fill="#3e3527">${nomeNota(n)}</text>`;
     }
-    $('braco').setAttribute('viewBox', `0 0 ${68 + visiveis * 40} 200`);
+    $('braco').setAttribute('viewBox', `0 0 ${72 + (cordas - 1) * 34} ${fim + 10}`);
     $('braco').innerHTML = s;
   }
   let ritmo = Number(PARAMS.get('ritmo')) || 1;
