@@ -330,6 +330,7 @@
         soundFont: 'https://cdn.jsdelivr.net/npm/@coderline/alphatab@latest/dist/soundfont/sonivox.sf2',
         scrollElement: $('rolagem'),
         enableCursor: true,
+        scrollMode: window.innerWidth < 600 ? alphaTab.ScrollMode.Off : alphaTab.ScrollMode.Continuous,
         enableElementHighlighting: true
       },
       display: window.innerWidth < 600
@@ -369,6 +370,11 @@
       const notas = listaAlphaTab(args.activeBeats).flatMap(notasDoBeat);
       const certas = notas.filter(n => !n.sugerida);
       desenhar(certas.length ? certas : notas);
+
+      // no celular, a partitura desliza para manter a nota atual na tela
+      const atual = listaAlphaTab(args.activeBeats)[0];
+      const pos = window.innerWidth < 600 && atual && api.boundsLookup && api.boundsLookup.findBeat(atual);
+      if (pos) $('rolagem').scrollTo({ left: Math.max(0, pos.visualBounds.x - $('rolagem').clientWidth * 0.3), behavior: 'smooth' });
     });
 
     // Clicking a score/tab beat plays that complete beat as a chord.
