@@ -332,7 +332,9 @@
         enableCursor: true,
         enableElementHighlighting: true
       },
-      display: { staveProfile: 'ScoreTab' }
+      display: window.innerWidth < 600
+        ? { staveProfile: 'ScoreTab', scale: 0.7, layoutMode: alphaTab.LayoutMode.Horizontal }
+        : { staveProfile: 'ScoreTab' }
     });
 
     api.scoreLoaded.on(score => {
