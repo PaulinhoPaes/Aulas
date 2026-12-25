@@ -314,7 +314,7 @@
 
   function atualizarPosicaoVideo() {
     if (!api || !temVideo || !Number.isFinite(video.currentTime)) return;
-    const tempoDaMusicaMs = Math.max(0, video.currentTime - inicio()) * 1000 * ritmo;
+    const tempoDaMusicaMs = Math.min(Math.max(0, video.currentTime - inicio()) * 1000 * ritmo, Math.max(0, (api.endTime || Infinity) - 200));
     api.player.output.updatePosition(tempoDaMusicaMs);
   }
 
