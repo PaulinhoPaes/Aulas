@@ -186,7 +186,7 @@
         events: {
           onReady: () => { pronto = true; yt.setPlaybackRate(taxa); v.dispatchEvent(new Event('loadedmetadata')); },
           onStateChange: e => {
-            const nome = { 0: 'ended', 1: 'play', 2: 'pause', 3: 'pause' }[e.data];
+            const nome = { 0: 'ended', 1: 'play', 2: 'pause' }[e.data];
             if (nome) v.dispatchEvent(new Event(nome));
           }
         }
@@ -390,10 +390,11 @@
         get masterVolume() { return video.volume; },
         set masterVolume(v) { video.volume = v; },
         seekTo(ms) {
+          if (!video.paused) return;
           video.currentTime = ms / 1000 / ritmo + inicio();
         },
-        play() { video.play(); },
-        pause() { video.pause(); }
+        play() {},
+        pause() {}   // a partitura nunca manda no vídeo
       };
     });
 
