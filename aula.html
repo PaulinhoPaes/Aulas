@@ -72,6 +72,12 @@
   #calibrar { background:#e07b00; color:#fff; font-weight:bold; }
   #braco { width:auto; max-width:100%; height:520px; margin:auto; }
   @media(max-width:700px) { #braco { height:420px; } }
+  /* vídeo e diagrama: mesma caixa 9:16, lado a lado */
+  .top-grid, .top-grid.yt { --larg:min(270px, 46vw); grid-template-columns:var(--larg) var(--larg); justify-content:center; align-items:center; gap:6px; }
+  .top-grid > section, .top-grid.yt > section { padding:3px; }
+  #braco { width:100%; max-width:100%; height:auto; aspect-ratio:9/16; }
+  @media(max-width:700px) { .top-grid, .top-grid.yt { --larg:min(175px, 46vw); } #braco { height:auto; } }
+  #video { max-width:100%; }
 </style>
 </head>
 <body>
@@ -109,7 +115,7 @@
     <button id="tocar" type="button">Play</button>
     <button id="parar" type="button">Stop</button>
     <label class="speed-control">Speed
-      <input type="range" id="vel" min="40" max="150" value="100">
+      <input type="range" id="vel" min="40" max="150" step="10" value="100">
       <b id="pct">100%</b>
     </label>
   </div>
@@ -167,7 +173,7 @@
   const video = YT_ID ? videoDoYoutube(YT_ID) : $('video');
   if (YT_ID) {
     AULA_PUBLICADA.video = 'youtube';
-    Object.assign($('vel'), { min: 50, max: 150, step: 25 });   // o YouTube só aceita estes passos
+    Object.assign($('vel'), { min: 50, max: 150, step: 10 });
   }
 
   // faz o player do YouTube se comportar como um <video>
@@ -185,6 +191,7 @@
         videoId: id, width: '100%', height: '100%', playerVars: { playsinline: 1, rel: 0 },
         events: {
           onReady: () => { pronto = true; yt.setPlaybackRate(taxa); v.dispatchEvent(new Event('loadedmetadata')); },
+          onPlaybackRateChange: e => { $('pct').textContent = Math.round(e.data * 100) + '%'; },
           onStateChange: e => {
             const nome = { 0: 'ended', 1: 'play', 2: 'pause' }[e.data];
             if (nome) v.dispatchEvent(new Event(nome));
@@ -196,7 +203,7 @@
     script.src = 'https://www.youtube.com/iframe_api';
     document.head.appendChild(script);
     Object.defineProperties(v, {
-      currentTime: { get: () => pronto ? yt.getCurrentTime() : 0, set: t => { if (pronto) yt.seekTo(t, true); } },
+      currentTime: { get: () => pronto ? yt.getCurrentTime() : 0, set: t => { if (!pronto) return; const tocando = yt.getPlayerState() === 1; yt.seekTo(t, true); if (!tocando) yt.pauseVideo(); } },
       duration: { get: () => pronto ? yt.getDuration() : NaN },
       paused: { get: () => !pronto || yt.getPlayerState() !== 1 },
       playbackRate: { get: () => taxa, set: x => { taxa = x; if (pronto) yt.setPlaybackRate(x); } },
@@ -208,6 +215,8 @@
     return v;
   }
   let api = null;
+  let ultimoToque = 0;
+  for (const ev of ['pointerdown','pointerup']) $('alphaTab').addEventListener(ev, () => { ultimoToque = Date.now(); });
   let partitura = null;
   let temVideo = false;
   let relogio = null;
@@ -256,19 +265,20 @@
   function desenhar(notas = []) {
     // braço na vertical: pestana em cima, corda grave à esquerda
     let s = '';
-    const CX = corda => 46 + (corda - 1) * 34;
-    const CY = casa => casa === 0 ? 20 : 40 + (casa - .5) * 34;
     const fim = 40 + visiveis * 34;
+    const passo = Math.max(34, ((fim + 10) * 9 / 16 - 72) / Math.max(1, cordas - 1));
+    const CX = corda => 46 + (corda - 1) * passo;
+    const CY = casa => casa === 0 ? 20 : 40 + (casa - .5) * 34;
     for (let c = 1; c <= cordas; c++) s += `<line x1="${CX(c)}" x2="${CX(c)}" y1="40" y2="${fim}" stroke="#66717c" stroke-width="${c===1 ? 2.4 : 1.5}"/>`;
     for (let f = 0; f <= visiveis; f++) s += `<line x1="${CX(1)}" x2="${CX(cordas)}" y1="${40+f*34}" y2="${40+f*34}" stroke="${f===0?'#333':'#c3c9cf'}" stroke-width="${f===0?6:1.2}"/>`;
-    for (const f of [3,5,7,9,12,15,17,19,21,24].filter(f => f <= visiveis)) s += `<text x="16" y="${CY(f)+5}" text-anchor="middle" font-size="14" fill="#8a7a55">${f}</text>`;
+    for (const f of [3,5,7,9,12,15,17,19,21,24].filter(f => f <= visiveis)) s += `<text x="16" y="${CY(f)+5}" text-anchor="middle" font-size="21" fill="#6f603f">${f}</text>`;
     const validas = notas.filter(n => Number.isInteger(Number(n.string)) && Number(n.string)>=1 && Number(n.string)<=cordas && Number.isFinite(Number(n.fret)) && Number(n.fret)>=0 && Number(n.fret)<=CASAS);
     for (const n of validas) {
       const x = CX(Number(n.string)), y = CY(Number(n.fret));
-      s += `<circle class="nota-atual" cx="${x}" cy="${y}" r="16" stroke="#a94400" stroke-width="2" stroke-dasharray="${n.sugerida ? '4 3' : 'none'}"/>`;
-      s += `<text x="${x}" y="${y+6}" text-anchor="middle" font-size="16" font-weight="bold" fill="#3e3527">${nomeNota(n)}</text>`;
+      s += `<circle class="nota-atual" cx="${x}" cy="${y}" r="19" stroke="#a94400" stroke-width="2" stroke-dasharray="${n.sugerida ? '4 3' : 'none'}"/>`;
+      s += `<text x="${x}" y="${y+7}" text-anchor="middle" font-size="21" font-weight="bold" fill="#3e3527">${nomeNota(n)}</text>`;
     }
-    $('braco').setAttribute('viewBox', `0 0 ${72 + (cordas - 1) * 34} ${fim + 10}`);
+    $('braco').setAttribute('viewBox', `0 0 ${72 + (cordas - 1) * passo} ${fim + 10}`);
     $('braco').innerHTML = s;
   }
   let ritmo = Number(PARAMS.get('ritmo')) || 1;
@@ -277,30 +287,19 @@
   if (!PARAMS.has('ritmo')) {
     const caixa = document.createElement('div');
     caixa.id = 'ajuste';
-    caixa.innerHTML = `<b>Sincronizar:</b> aperte o play do vídeo e clique:<br>
-      <button id="m1">1) Na hora da PRIMEIRA nota</button><button id="m2">2) Na hora da ÚLTIMA nota</button>
+    caixa.innerHTML = `<b>Synch:</b> aperte o play do vídeo e toque no botão apenas na PRIMEIRA nota.<br>
+      <button id="m1">Primeira nota</button>
       <div id="msg"></div><textarea id="codigo" readonly hidden></textarea>`;
     document.querySelector('main').prepend(caixa);
     caixa.hidden = !PARAMS.has('ajuste');
     const botao = document.createElement('button');
     botao.id = 'calibrar';
-    botao.textContent = 'Calibrar (sincronizar)';
+    botao.textContent = 'Synch';
     botao.onclick = () => { caixa.hidden = !caixa.hidden; };
     $('parar').after(botao);
-    let primeira = null;
-    $('m1').onclick = () => { primeira = video.currentTime; $('msg').textContent = 'Primeira nota marcada. Espere a última nota.'; };
-    $('m2').onclick = () => {
-      const agora = video.currentTime;
-      if (primeira === null || agora - primeira < 1) { $('msg').textContent = 'Marque primeiro a primeira nota.'; return; }
-      // momento (na partitura) em que começa a última nota
-      const pautas = api.score.tracks[0].staves[0];
-      const barra = pautas.bars[pautas.bars.length - 1];
-      const ultima = barra.voices[0].beats.filter(b => !b.isRest && b.notes.some(n => !n.isTieDestination)).pop();
-      const resto = barra.masterBar.calculateDuration() - (ultima ? ultima.playbackStart : 0);
-      const tempoUltima = api.endTime * (api.endTick - resto) / api.endTick / 1000;
-      ritmo = Number((tempoUltima / (agora - primeira)).toFixed(4));
+    $('m1').onclick = () => {
       // desconta o tempo de reação do clique
-      $('videoOffset').value = Math.max(0, primeira - 0.2).toFixed(2);
+      $('videoOffset').value = Math.max(0, video.currentTime - 0.2).toFixed(2);
       const url = new URL(location.href);
       url.searchParams.delete('ajuste');
       url.searchParams.set('inicio', $('videoOffset').value);
@@ -318,6 +317,32 @@
     api.player.output.updatePosition(tempoDaMusicaMs);
   }
 
+  // no celular, a partitura desliza de forma contínua, acompanhando o tempo
+  let pontos = [], posicao = null, quadro = 0;
+  function medirPartitura() {
+    pontos = api.score.tracks[0].staves[0].bars.flatMap(b => b.voices[0].beats)
+      .map(b => ({ tick: b.absolutePlaybackStart, caixa: api.boundsLookup && api.boundsLookup.findBeat(b) }))
+      .filter(p => p.caixa).map(p => ({ tick: p.tick, x: p.caixa.visualBounds.x }));
+  }
+  function deslizar(agora) {
+    requestAnimationFrame(deslizar);
+    const dt = Math.min(100, agora - quadro); quadro = agora;
+    const tocando = api && (temVideo ? !video.paused : api.playerState === 1);
+    if (!tocando || window.innerWidth >= 600 || !pontos.length || !api.endTime) { posicao = null; return; }
+    const tick = temVideo ? Math.max(0, video.currentTime - inicio()) * 1000 * ritmo / api.endTime * api.endTick : api.tickPosition;
+    let i = 0;
+    while (i < pontos.length - 1 && pontos[i + 1].tick <= tick) i++;
+    const a = pontos[i], b = pontos[i + 1] || a;
+    const parte = b.tick > a.tick ? Math.min(1, Math.max(0, (tick - a.tick) / (b.tick - a.tick))) : 0;
+    const caixa = $('rolagem');
+    const alvo = Math.max(0, Math.min(caixa.scrollWidth - caixa.clientWidth, a.x + (b.x - a.x) * parte - caixa.clientWidth * 0.3));
+    // aproxima aos poucos, para não dar trancos
+    posicao = posicao === null ? caixa.scrollLeft : posicao;
+    posicao += (alvo - posicao) * (1 - Math.exp(-dt / 300));
+    caixa.scrollLeft = posicao;
+  }
+  requestAnimationFrame(deslizar);
+
   function criarPlayer() {
     if (relogio) clearInterval(relogio);
     if (api) { api.destroy(); api = null; }
@@ -333,10 +358,13 @@
         scrollMode: window.innerWidth < 600 ? alphaTab.ScrollMode.Off : alphaTab.ScrollMode.Continuous,
         enableElementHighlighting: true
       },
-      display: window.innerWidth < 600
-        ? { staveProfile: 'ScoreTab', scale: 0.7, layoutMode: alphaTab.LayoutMode.Horizontal }
-        : { staveProfile: 'ScoreTab' }
+      core: { enableLazyLoading: false },
+      notation: { elements: { guitarTuning: false } },
+      display: Object.assign({ staveProfile: 'ScoreTab', resources: { barNumberColor: '#000000' } },
+        window.innerWidth < 600 ? { scale: 0.7, layoutMode: alphaTab.LayoutMode.Horizontal } : {})
     });
+
+    api.postRenderFinished.on(medirPartitura);
 
     api.scoreLoaded.on(score => {
       const pauta = score.tracks.flatMap(t => t.staves).find(p => p.tuning.length);
@@ -370,11 +398,6 @@
       const notas = listaAlphaTab(args.activeBeats).flatMap(notasDoBeat);
       const certas = notas.filter(n => !n.sugerida);
       desenhar(certas.length ? certas : notas);
-
-      // no celular, a partitura desliza para manter a nota atual na tela
-      const atual = listaAlphaTab(args.activeBeats)[0];
-      const pos = window.innerWidth < 600 && atual && api.boundsLookup && api.boundsLookup.findBeat(atual);
-      if (pos) $('rolagem').scrollTo({ left: Math.max(0, pos.visualBounds.x - $('rolagem').clientWidth * 0.3), behavior: 'smooth' });
     });
 
     // Clicking a score/tab beat plays that complete beat as a chord.
@@ -398,7 +421,7 @@
         get masterVolume() { return video.volume; },
         set masterVolume(v) { video.volume = v; },
         seekTo(ms) {
-          if (!video.paused) return;
+          if (!video.paused || Date.now() - ultimoToque > 1000) return;
           video.currentTime = ms / 1000 / ritmo + inicio();
         },
         play() {},
@@ -440,7 +463,7 @@
   });
   video.addEventListener('seeked', atualizarPosicaoVideo);
   video.addEventListener('loadedmetadata', atualizarPosicaoVideo);
-  video.addEventListener('ended', () => { if (api) api.pause(); desenhar([]); });
+  video.addEventListener('ended', () => { clearInterval(relogio); ultimoToque = 0; $('tocar').textContent = 'Play'; if (api) api.pause(); desenhar([]); });
   if (video) video.playbackRate = velocidade();
   video.addEventListener('timeupdate', atualizarPosicaoVideo);
   $('videoOffset').addEventListener('change', atualizarPosicaoVideo);
