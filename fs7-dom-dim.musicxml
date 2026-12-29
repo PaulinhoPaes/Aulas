@@ -110,7 +110,7 @@
 						<per-minute>110.000</per-minute>
 					</metronome>
 				</direction-type>
-				<sound tempo="110"/>
+				<sound tempo="165"/>
 			</direction>
 			<note>
 				<rest/>

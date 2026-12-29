@@ -223,7 +223,7 @@
   let cordas = 6;
   let objectUrlVideo = null;
 
-  const inicio = () => Math.max(0, Number($('videoOffset').value) || 0);
+  const inicio = () => Number($('videoOffset').value) || 0;   // pode ser negativo, se a partitura começa com pausas
   const velocidade = () => (Number($('vel').value) || 100) / 100;
 
   /* alphaTab: corda 1 e a mais aguda, corda 6 e a mais grave. */
@@ -299,7 +299,10 @@
     $('parar').after(botao);
     $('m1').onclick = () => {
       // desconta o tempo de reação do clique
-      $('videoOffset').value = Math.max(0, video.currentTime - 0.2).toFixed(2);
+      // a partitura pode começar com pausas: desconta o tempo até a primeira nota
+      const nota = api.score.tracks[0].staves[0].bars.flatMap(b => b.voices[0].beats).find(b => !b.isRest);
+      const antes = nota && api.endTick ? nota.absolutePlaybackStart / api.endTick * api.endTime / 1000 / ritmo : 0;
+      $('videoOffset').value = (video.currentTime - 0.2 - antes).toFixed(2);
       const url = new URL(location.href);
       url.searchParams.delete('ajuste');
       url.searchParams.set('inicio', $('videoOffset').value);
