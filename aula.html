@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Aula interativa de guitarra / violão</title>
-<script src="https://cdn.jsdelivr.net/npm/@coderline/alphatab@latest/dist/alphaTab.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@coderline/alphatab@1.9.0/dist/alphaTab.min.js"></script>
 <style>
   :root { --ink:#3e3527; --paper:#f5edcf; --line:#d8c99e; --accent:#f08a00; }
   * { box-sizing:border-box; }
@@ -76,7 +76,7 @@
   .top-grid, .top-grid.yt { --larg:min(270px, 46vw); grid-template-columns:var(--larg) var(--larg); justify-content:center; align-items:center; gap:6px; }
   .top-grid > section, .top-grid.yt > section { padding:3px; }
   #braco { width:100%; max-width:100%; height:auto; aspect-ratio:9/16; }
-  @media(max-width:700px) { .top-grid, .top-grid.yt { --larg:min(175px, 46vw); } #braco { height:auto; } }
+  @media(max-width:700px) { .top-grid, .top-grid.yt { --larg:min(150px, 44vw); } #braco { height:auto; } }
   #video { max-width:100%; }
 </style>
 </head>
@@ -214,6 +214,8 @@
     v.pause = () => { if (pronto) yt.pauseVideo(); };
     return v;
   }
+  $('vel').value = 100;
+  $('vel').setAttribute('autocomplete', 'off');
   let api = null;
   let ultimoToque = 0;
   for (const ev of ['pointerdown','pointerup']) $('alphaTab').addEventListener(ev, () => { ultimoToque = Date.now(); });
@@ -275,6 +277,10 @@
       .filter(n => n.fret >= 0);
     return Object.assign(notas, { nome: b.chord.name });
   }
+  function juntar(acorde, melodia) {
+    const todas = [...(acorde || []), ...melodia.map(n => ({ ...n, melodia: true }))];
+    return Object.assign(todas, { nome: acorde ? acorde.nome : '' });
+  }
   function desenhar(notas = []) {
     // braço na vertical: pestana em cima, corda grave à esquerda
     let s = '';
@@ -288,7 +294,7 @@
     const validas = notas.filter(n => Number.isInteger(Number(n.string)) && Number(n.string)>=1 && Number(n.string)<=cordas && Number.isFinite(Number(n.fret)) && Number(n.fret)>=0 && Number(n.fret)<=CASAS);
     for (const n of validas) {
       const x = CX(Number(n.string)), y = CY(Number(n.fret));
-      s += `<circle class="nota-atual" cx="${x}" cy="${y}" r="19" stroke="#a94400" stroke-width="2" stroke-dasharray="${n.sugerida ? '4 3' : 'none'}"/>`;
+      s += `<circle class="nota-atual" cx="${x}" cy="${y}" r="19" ${n.melodia ? 'style="animation:none;fill:#ff7a1a"' : ''} stroke="#a94400" stroke-width="2" stroke-dasharray="${n.sugerida ? '4 3' : 'none'}"/>`;
       s += `<text x="${x}" y="${y+7}" text-anchor="middle" font-size="21" font-weight="bold" fill="#3e3527">${nomeNota(n)}</text>`;
     }
     const largura = 72 + (cordas - 1) * passo;
@@ -335,31 +341,113 @@
     api.player.output.updatePosition(tempoDaMusicaMs);
   }
 
-  // no celular, a partitura desliza de forma contínua, acompanhando o tempo
-  let pontos = [], posicao = null, quadro = 0;
-  function medirPartitura() {
-    pontos = api.score.tracks[0].staves[0].bars.flatMap(b => b.voices[0].beats)
-      .map(b => ({ tick: b.absolutePlaybackStart, caixa: api.boundsLookup && api.boundsLookup.findBeat(b) }))
-      .filter(p => p.caixa).map(p => ({ tick: p.tick, x: p.caixa.visualBounds.x }));
-  }
+  // no celular, a partitura desliza de forma contínua, seguindo a nota atual
+  let beatAtual = null, desde = 0, posicao = null, quadro = 0;
+  function acompanhar(beat) { if (beat !== beatAtual) { beatAtual = beat; desde = performance.now(); marcarAcorde(beat); } }
   function deslizar(agora) {
     requestAnimationFrame(deslizar);
     const dt = Math.min(100, agora - quadro); quadro = agora;
     const tocando = api && (temVideo ? !video.paused : api.playerState === 1);
-    if (!tocando || window.innerWidth >= 600 || !pontos.length || !api.endTime) { posicao = null; return; }
-    const tick = temVideo ? Math.max(0, video.currentTime - inicio()) * 1000 * ritmo / api.endTime * api.endTick : api.tickPosition;
-    let i = 0;
-    while (i < pontos.length - 1 && pontos[i + 1].tick <= tick) i++;
-    const a = pontos[i], b = pontos[i + 1] || a;
-    const parte = b.tick > a.tick ? Math.min(1, Math.max(0, (tick - a.tick) / (b.tick - a.tick))) : 0;
+    const a = tocando && window.innerWidth < 600 && beatAtual && api.boundsLookup && api.boundsLookup.findBeat(beatAtual);
+    if (!a) { posicao = null; return; }
+    const prox = beatAtual.nextBeat && api.boundsLookup.findBeat(beatAtual.nextBeat);
+    const dura = beatAtual.playbackDuration / 960 * 60000 / (api.score.tempo * ritmo * (temVideo ? video.playbackRate : velocidade()));
+    const x = a.visualBounds.x;
+    const xProx = prox && prox.visualBounds.x > x ? prox.visualBounds.x : x;
     const caixa = $('rolagem');
-    const alvo = Math.max(0, Math.min(caixa.scrollWidth - caixa.clientWidth, a.x + (b.x - a.x) * parte - caixa.clientWidth * 0.3));
-    // aproxima aos poucos, para não dar trancos
+    const alvo = Math.max(0, Math.min(caixa.scrollWidth - caixa.clientWidth, x + (xProx - x) * Math.min(1, (agora - desde) / dura) - caixa.clientWidth * 0.3));
     posicao = posicao === null ? caixa.scrollLeft : posicao;
     posicao += (alvo - posicao) * (1 - Math.exp(-dt / 300));
     caixa.scrollLeft = posicao;
   }
   requestAnimationFrame(deslizar);
+
+  // no celular, lista compacta dos acordes da música acima da partitura
+  const chave = c => c.name + '|' + listaAlphaTab(c.strings).join(',');
+  function listarAcordes(score) {
+    let lista = $('listaAcordes');
+    if (lista) lista.remove();
+    if (window.innerWidth >= 600) return;
+    const unicos = new Map();
+    for (const t of score.tracks) for (const p of t.staves) for (const bar of p.bars) for (const v of bar.voices)
+      for (const b of v.beats) if (b.chord && listaAlphaTab(b.chord.strings).some(f => f >= 0)) unicos.set(chave(b.chord), b.chord);
+    if (!unicos.size) return;
+    lista = document.createElement('div');
+    lista.id = 'listaAcordes';
+    lista.style.cssText = 'display:grid;grid-template-columns:repeat(auto-fill,minmax(42px,1fr));gap:2px;max-height:168px;overflow-y:auto;margin-bottom:6px';
+    for (const [id, c] of unicos) {
+      const casas = listaAlphaTab(c.strings), n = casas.length;
+      const presas = casas.filter(f => f > 0);
+      const base = presas.length && Math.max(...presas) > 4 ? Math.min(...presas) : 1;
+      const linhas = Math.max(4, presas.length ? Math.max(...presas) - base + 1 : 4);
+      let s = '';
+      for (let k = 0; k < n; k++) s += `<line x1="${8 + k * 8}" x2="${8 + k * 8}" y1="12" y2="${12 + linhas * 9}" stroke="#666"/>`;
+      for (let f = 0; f <= linhas; f++) s += `<line x1="8" x2="${8 * n}" y1="${12 + f * 9}" y2="${12 + f * 9}" stroke="#666" stroke-width="${f === 0 && base === 1 ? 3 : 1}"/>`;
+      casas.forEach((f, i) => {
+        const x = 8 + (n - 1 - i) * 8;
+        if (f > 0) s += `<circle cx="${x}" cy="${12 + (f - base + .5) * 9}" r="3.5" fill="#222"/>`;
+        else s += `<text x="${x}" y="9" font-size="9" text-anchor="middle" fill="#222">${f === 0 ? '○' : '×'}</text>`;
+      });
+      if (base > 1) s += `<text x="0" y="20" font-size="8" fill="#222">${base}</text>`;
+      const item = document.createElement('div');
+      item.dataset.acorde = id;
+      item.style.cssText = 'text-align:center;font-size:10px;color:#222;background:#fffdf7;border-radius:4px';
+      item.innerHTML = `<div></div><svg viewBox="0 0 ${8 * n + 8} ${14 + linhas * 9}" width="100%" height="44">${s}</svg>`;
+      item.firstChild.textContent = c.name;
+      lista.appendChild(item);
+    }
+    $('rolagem').before(lista);
+  }
+  function marcarAcorde(beat) {
+    let b = beat;
+    while (b && !b.chord) b = b.previousBeat;
+    for (const item of document.querySelectorAll('#listaAcordes > div'))
+      item.style.background = b && b.chord && item.dataset.acorde === chave(b.chord) ? '#ffd18a' : '#fffdf7';
+  }
+
+  // linha de conferência: deve ser igual no navegador, na aba anônima e no Blogger
+  function informar(score) {
+    let linha = $('conferencia');
+    if (!linha) {
+      linha = document.createElement('div');
+      linha.id = 'conferencia';
+      linha.style.cssText = 'font-size:11px;opacity:.6;text-align:center';
+      document.querySelector('main').appendChild(linha);
+    }
+    linha.textContent = `versão 8 · BPM ${score.tempo} · ritmo ${ritmo} · início ${inicio()}`;
+  }
+
+  // ajusta defeitos conhecidos da exportação antes de abrir a partitura
+  function normalizar(buffer) {
+    const bytes = new Uint8Array(buffer);
+    if (bytes[0] === 0x50 && bytes[1] === 0x4B) return bytes;   // .mxl ou .gp (compactado)
+    const utf16 = (bytes[0] === 0xFF && bytes[1] === 0xFE) ? 'utf-16le' : (bytes[0] === 0xFE && bytes[1] === 0xFF) ? 'utf-16be' : '';
+    let xml = new TextDecoder(utf16 || 'utf-8').decode(bytes);
+    if (!xml.includes('<score-partwise')) return bytes;
+    xml = xml.replace(/encoding=["']UTF-16["']/i, 'encoding="UTF-8"')
+      .replace(/<creator type="arranger">[^<]*<\/creator>/g, '');   // viraria "Music by"
+    // Notion: em quiálteras, o retorno para a tablatura sai curto
+    if (/<software>Notion/i.test(xml)) xml = xml.replace(/<measure\b[\s\S]*?<\/measure>/g, compasso => {
+      let pos = 0;
+      return compasso.replace(/<(note|backup|forward)\b[^>]*?>[\s\S]*?<\/\1>/g, (item, tipo) => {
+        const d = Number((item.match(/<duration>(\d+)<\/duration>/) || [])[1] || 0);
+        if (tipo === 'backup') { const certo = pos; pos = 0; return item.replace(/<duration>\d+<\/duration>/, `<duration>${certo}</duration>`); }
+        if (tipo === 'forward' || !/<(chord|grace)\b/.test(item)) pos += d;
+        return item;
+      });
+    });
+    // andamento em figura pontuada: o som precisa valer 1,5 vez o número escrito
+    xml = xml.replace(/<direction\b[\s\S]*?<\/direction>/g, trecho => {
+      const m = trecho.match(/<beat-unit>(\w+)<\/beat-unit>\s*<beat-unit-dot\s*\/>\s*<per-minute>([\d.]+)/);
+      const valor = m && { half: 2, quarter: 1, eighth: 0.5 }[m[1]];
+      return valor ? trecho.replace(/(<sound\b[^>]*tempo=")[\d.]+/, `$1${Number(m[2]) * valor * 1.5}`) : trecho;
+    });
+    // Finale: andamento solto no compasso é ignorado; coloca dentro de uma marcação
+    xml = xml.replace(/<direction\b[\s\S]*?<\/direction>|<sound\b[^>]*\btempo="([\d.]+)"[^>]*?(?:\/>|>[\s\S]*?<\/sound>)/g, (trecho, bpm) => bpm
+      ? `<direction placement="above"><direction-type><metronome><beat-unit>quarter</beat-unit><per-minute>${Number(bpm)}</per-minute></metronome></direction-type><sound tempo="${bpm}"/></direction>`
+      : trecho);
+    return new TextEncoder().encode(xml);
+  }
 
   function criarPlayer() {
     if (relogio) clearInterval(relogio);
@@ -370,7 +458,7 @@
         playerMode: temVideo
           ? alphaTab.PlayerMode.EnabledExternalMedia
           : alphaTab.PlayerMode.EnabledAutomatic,
-        soundFont: 'https://cdn.jsdelivr.net/npm/@coderline/alphatab@latest/dist/soundfont/sonivox.sf2',
+        soundFont: 'https://cdn.jsdelivr.net/npm/@coderline/alphatab@1.9.0/dist/soundfont/sonivox.sf2',
         scrollElement: $('rolagem'),
         enableCursor: true,
         scrollMode: window.innerWidth < 600 ? alphaTab.ScrollMode.Off : alphaTab.ScrollMode.Continuous,
@@ -382,9 +470,10 @@
         window.innerWidth < 600 ? { scale: 0.7, layoutMode: alphaTab.LayoutMode.Horizontal } : {})
     });
 
-    api.postRenderFinished.on(medirPartitura);
 
     api.scoreLoaded.on(score => {
+      listarAcordes(score);
+      informar(score);
       const pauta = score.tracks.flatMap(t => t.staves).find(p => p.tuning.length);
       cordas = pauta ? Math.min(7, pauta.tuning.length) : 6;
       const casas = score.tracks.flatMap(t => t.staves).flatMap(p => p.bars).flatMap(b => b.voices)
@@ -418,13 +507,15 @@
       const notas = listaAlphaTab(args.activeBeats).flatMap(notasDoBeat);
       const certas = notas.filter(n => !n.sugerida);
       const acorde = acordeDe(listaAlphaTab(args.activeBeats)[0]);
-      desenhar(acorde || (certas.length ? certas : notas));
+      const melodia = certas.length ? certas : notas;
+      desenhar(juntar(acorde, melodia));
+      acompanhar(listaAlphaTab(args.activeBeats)[0]);
     });
 
     // Clicking a score/tab beat plays that complete beat as a chord.
     api.beatMouseDown.on(beat => {
       const notas = notasDoBeat(beat);
-      desenhar(acordeDe(beat) || notas);
+      desenhar(juntar(acordeDe(beat), notas));
       if (!temVideo) api.playBeat(beat);
     });
 
@@ -451,7 +542,7 @@
     });
 
     if (partitura) {
-      const score = alphaTab.importer.ScoreLoader.loadScoreFromBytes(new Uint8Array(partitura), api.settings);
+      const score = alphaTab.importer.ScoreLoader.loadScoreFromBytes(normalizar(partitura), api.settings);
       api.renderScore(score, score.tracks.map(t => t.index));
     } else {
       // Working built-in guitar example: alphaTab generates standard notation and tab.
@@ -541,7 +632,9 @@
   async function iniciarAulaPublicada() {
     try {
       if (AULA_PUBLICADA.partitura) {
-        const resposta = await fetch(AULA_PUBLICADA.partitura, { cache: 'no-store' });   // sempre busca a versão mais nova
+        const baixar = nome => fetch(`${nome}?t=${Date.now()}`, { cache: 'no-store' });   // sempre a versão mais nova
+        let resposta = await baixar(AULA_PUBLICADA.partitura);
+        if (!resposta.ok) resposta = await baixar(AULA + '.xml');
         if (!resposta.ok) throw new Error('Could not load the MusicXML file.');
         partitura = await resposta.arrayBuffer();
       }
