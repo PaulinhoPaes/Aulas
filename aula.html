@@ -262,6 +262,19 @@
   }
 
   let visiveis = CASAS;
+  // acorde que está valendo neste ponto: o último diagrama escrito até aqui
+  function acordeDe(beat) {
+    let b = beat;
+    while (b && !b.chord) b = b.previousBeat;
+    if (!b || !b.chord.strings.some(f => f >= 0)) return null;
+    const pauta = b.voice.bar.staff;
+    const afinacao = pauta.tuning.length ? [...pauta.tuning].reverse() : AFINACAO[6];
+    const total = b.chord.strings.length;
+    const notas = listaAlphaTab(b.chord.strings)
+      .map((fret, i) => ({ string: total - i, fret, midi: afinacao[total - 1 - i] + fret }))
+      .filter(n => n.fret >= 0);
+    return Object.assign(notas, { nome: b.chord.name });
+  }
   function desenhar(notas = []) {
     // braço na vertical: pestana em cima, corda grave à esquerda
     let s = '';
@@ -278,7 +291,9 @@
       s += `<circle class="nota-atual" cx="${x}" cy="${y}" r="19" stroke="#a94400" stroke-width="2" stroke-dasharray="${n.sugerida ? '4 3' : 'none'}"/>`;
       s += `<text x="${x}" y="${y+7}" text-anchor="middle" font-size="21" font-weight="bold" fill="#3e3527">${nomeNota(n)}</text>`;
     }
-    $('braco').setAttribute('viewBox', `0 0 ${72 + (cordas - 1) * passo} ${fim + 10}`);
+    const largura = 72 + (cordas - 1) * passo;
+    if (notas.nome) s += `<text x="${largura / 2}" y="-10" text-anchor="middle" font-size="34" font-weight="bold" fill="#3e3527">${notas.nome.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</text>`;
+    $('braco').setAttribute('viewBox', `0 -46 ${largura} ${fim + 56}`);
     $('braco').innerHTML = s;
   }
   let ritmo = Number(PARAMS.get('ritmo')) || 1;
@@ -373,7 +388,9 @@
       const pauta = score.tracks.flatMap(t => t.staves).find(p => p.tuning.length);
       cordas = pauta ? Math.min(7, pauta.tuning.length) : 6;
       const casas = score.tracks.flatMap(t => t.staves).flatMap(p => p.bars).flatMap(b => b.voices)
-        .flatMap(v => v.beats).flatMap(b => b.notes).filter(n => n.isStringed).map(n => n.fret);
+        .flatMap(v => v.beats).flatMap(b => b.notes).filter(n => n.isStringed).map(n => n.fret)
+        .concat(score.tracks.flatMap(t => t.staves).flatMap(p => p.bars).flatMap(b => b.voices).flatMap(v => v.beats)
+          .flatMap(b => b.chord ? listaAlphaTab(b.chord.strings) : []));
       visiveis = casas.length ? Math.min(CASAS, Math.max(5, ...casas) + 1) : CASAS;
       desenhar([]);
     });
@@ -400,13 +417,14 @@
     api.activeBeatsChanged.on(args => {
       const notas = listaAlphaTab(args.activeBeats).flatMap(notasDoBeat);
       const certas = notas.filter(n => !n.sugerida);
-      desenhar(certas.length ? certas : notas);
+      const acorde = acordeDe(listaAlphaTab(args.activeBeats)[0]);
+      desenhar(acorde || (certas.length ? certas : notas));
     });
 
     // Clicking a score/tab beat plays that complete beat as a chord.
     api.beatMouseDown.on(beat => {
       const notas = notasDoBeat(beat);
-      desenhar(notas);
+      desenhar(acordeDe(beat) || notas);
       if (!temVideo) api.playBeat(beat);
     });
 
