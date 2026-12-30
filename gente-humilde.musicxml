@@ -106,7 +106,7 @@
           <clef-octave-change>-1</clef-octave-change>
         </clef>
       </attributes>
-      <sound tempo="78"/>
+      <sound tempo="79"/>
       <note default-x="109">
         <rest/>
         <duration>4</duration>
