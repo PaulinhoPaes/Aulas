@@ -523,7 +523,7 @@
   async function iniciarAulaPublicada() {
     try {
       if (AULA_PUBLICADA.partitura) {
-        const resposta = await fetch(AULA_PUBLICADA.partitura);
+        const resposta = await fetch(AULA_PUBLICADA.partitura, { cache: 'no-store' });   // sempre busca a versão mais nova
         if (!resposta.ok) throw new Error('Could not load the MusicXML file.');
         partitura = await resposta.arrayBuffer();
       }
