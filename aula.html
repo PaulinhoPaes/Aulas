@@ -411,6 +411,7 @@
 
   // linha de conferência: deve ser igual no navegador, na aba anônima e no Blogger
   function informar(score) {
+    if (!PARAMS.has('info')) return;   // só aparece com &info=1 no endereço
     let linha = $('conferencia');
     if (!linha) {
       linha = document.createElement('div');
@@ -418,7 +419,7 @@
       linha.style.cssText = 'font-size:11px;opacity:.6;text-align:center';
       document.querySelector('main').appendChild(linha);
     }
-    linha.textContent = `versão 10 · BPM ${score.tempo} · ritmo ${ritmo} · início ${inicio()}`;
+    linha.textContent = `versão 11 · BPM ${score.tempo} · ritmo ${ritmo} · início ${inicio()}`;
   }
 
   // ajusta defeitos conhecidos da exportação antes de abrir a partitura
